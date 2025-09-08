@@ -1,0 +1,30 @@
+[package]
+name = "bool-tag-expr"
+version = "0.1.0-beta.1"
+edition = "2021"
+authors = ["Harry Hudson"]
+description = "Parse boolean expressions of tags for filtering and selecting"
+repository = "https://github.com/harryhudson/bool-tag-expr"
+homepage = "https://github.com/harryhudson/bool-tag-expr"
+documentation = "https://docs.rs/bool-tag-expr"
+readme = "README.md"
+license = "MIT"
+keywords = ["bool", "boolean", "expression", "parser", "tagging"]
+categories = ["parsing"]
+
+[features]
+default = []
+sqlx = ["dep:sqlx"]
+wasm = []
+
+[dependencies]
+serde = { version = "1.0.217", features = ["derive"] }
+thiserror = "2.0.11"
+rand = "0.8.5"
+derive_more = { version = "2.0.1", features = ["display", "into_iterator"] }
+
+[dependencies.sqlx]
+version = "0.8.3"
+optional = true
+default-features = false
+features = ["macros", "sqlite"]
