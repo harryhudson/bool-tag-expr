@@ -94,7 +94,7 @@ impl TagComponent {
     /// - `another-tag-`
     /// - `tag--component`
     ///
-    pub fn from<S: ToString>(value: &S) -> Result<Self, TagError> {
+    pub fn from<S: ToString>(value: S) -> Result<Self, TagError> {
         let original = value.to_string();
         let modified = original.to_lowercase();
         let modified = modified.trim();
@@ -158,15 +158,15 @@ mod test {
             "fail=me",
         ];
         for str in strs {
-            assert!(TagName::from(&str).is_err());
-            assert!(TagValue::from(&str).is_err());
+            assert!(TagName::from(str).is_err());
+            assert!(TagValue::from(str).is_err());
         }
 
         // Should pass
         let strs = vec!["PASS", "pass", "pass-here", "  pass-me  ", "pass-me-too"];
         for str in strs {
-            assert!(TagName::from(&str).is_ok());
-            assert!(TagValue::from(&str).is_ok());
+            assert!(TagName::from(str).is_ok());
+            assert!(TagValue::from(str).is_ok());
         }
     }
 }

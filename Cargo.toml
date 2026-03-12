@@ -1,6 +1,6 @@
 [package]
 name = "bool-tag-expr"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 edition = "2021"
 authors = ["Harry Hudson"]
 description = "Parse boolean expressions of tags for filtering and selecting"
@@ -28,3 +28,6 @@ version = "0.8.3"
 optional = true
 default-features = false
 features = ["macros", "sqlite"]
+
+[dev-dependencies]
+anyhow = "1.0.102"

@@ -2,7 +2,7 @@
 //! Syntactic parsing of boolean expressions
 //!
 
-use crate::{BoolTagExprLexicalParse, ParseError, Tag, Token};
+use crate::{BoolTagExprLexicalParse, ParseError, Tag, Tags, Token};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use thiserror::Error;
 
@@ -212,6 +212,29 @@ impl BoolTagExpr {
     #[must_use]
     pub fn into_node(self) -> Node {
         self.0
+    }
+
+    /// Evaluate the expression against a list of `Tags`
+    #[must_use]
+    pub fn matches(&self, tags: &Tags) -> bool {
+        recusively_evaluate_expr_against_tags(&self.0, tags)
+    }
+}
+
+/// Evaluate a `BooleanTagExpr` tree against a list of `Tags`
+fn recusively_evaluate_expr_against_tags(expr: &Node, tags: &Tags) -> bool {
+    match expr {
+        Node::And(l, r) => {
+            recusively_evaluate_expr_against_tags(l, tags)
+                && recusively_evaluate_expr_against_tags(r, tags)
+        }
+        Node::Or(l, r) => {
+            recusively_evaluate_expr_against_tags(l, tags)
+                || recusively_evaluate_expr_against_tags(r, tags)
+        }
+        Node::Not(e) => !recusively_evaluate_expr_against_tags(e, tags),
+        Node::Tag(tag) => tags.contains(&tag),
+        Node::Bool(_) => panic!(),
     }
 }
 
@@ -531,9 +554,10 @@ fn recursive_syntax_parse(tokens: &mut Vec<Token>, expr: Option<Node>) -> Node {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::{TagName, TagValue};
 
     #[test]
-    fn syntax_parse_empty() {
+    fn syntax_parse_empty() -> anyhow::Result<()> {
         // Must have at least 1 tag
         let a = "";
         assert!(a.syntax_parse().err().unwrap() == ParseError::Syntax(SyntaxParseError::NoTags));
@@ -543,10 +567,12 @@ mod test {
 
         let a = "(& & &) | (& & &)";
         assert!(a.syntax_parse().err().unwrap() == ParseError::Syntax(SyntaxParseError::NoTags));
+
+        Ok(())
     }
 
     #[test]
-    fn syntax_parse() {
+    fn syntax_parse() -> anyhow::Result<()> {
         // Should fail because of `&&` and `||`
         let a = "((nationality=american && scientist) || (=british & scientist))  & !man && person";
         assert!(a.syntax_parse().is_err());
@@ -570,6 +596,8 @@ mod test {
         // Should pass
         let a = "(a & b & c)";
         assert!(a.syntax_parse().is_ok());
+
+        Ok(())
     }
 
     // TODO: improve this test (best approach, I think, will be to create an
@@ -580,31 +608,83 @@ mod test {
     // database with a single table with 3 columns: ID, tag name, tag value.
     // The functionality should be tested by extracting matching IDs.
     #[test]
-    fn to_sql() {
+    fn to_sql() -> anyhow::Result<()> {
         let table_info = DbTableInfo::from(
             &"table_name",
             &"id_column",
             &"tag_name_column",
             &"tag_value_column",
-        )
-        .unwrap();
+        )?;
 
         // Should pass
         let a = "((x=a & b) | (c & b)) & !d";
-        assert!(a.syntax_parse().unwrap().to_sql(&table_info).is_ascii());
+        assert!(a.syntax_parse()?.to_sql(&table_info).is_ascii());
+
+        Ok(())
     }
 
     // TODO: should the output string be "((x=a & b) | (c & b)) & !d" for readability?
     #[test]
-    fn to_boolean_expression() {
+    fn to_boolean_expression() -> anyhow::Result<()> {
         // Should pass
         let a = "((x=a & b) | (c & b)) & !d";
-        let parsed = a.syntax_parse().unwrap().to_boolean_expression();
-        let parsed_again = parsed
-            .clone()
-            .syntax_parse()
-            .unwrap()
-            .to_boolean_expression();
+        let parsed = a.syntax_parse()?.to_boolean_expression();
+        let parsed_again = parsed.clone().syntax_parse()?.to_boolean_expression();
         assert_eq!(parsed, parsed_again);
+
+        Ok(())
+    }
+
+    #[test]
+    fn matches() -> anyhow::Result<()> {
+        // Shouldn't match
+        let expr = BoolTagExpr::from("!d")?;
+        let tags = Tags::from([Tag::from(None, TagValue::from("d")?)]);
+        assert!(!expr.matches(&tags));
+
+        // Should match
+        let expr = BoolTagExpr::from("d")?;
+        let tags = Tags::from([Tag::from(None, TagValue::from("d")?)]);
+        assert!(expr.matches(&tags));
+
+        // Complex
+        let expr_str = "((x=a & b) | (c & b)) & !d";
+        let expr = BoolTagExpr::from(expr_str)?;
+        {
+            // Should match
+            let tags = Tags::from([
+                Tag::from(None, TagValue::from("c")?),
+                Tag::from(None, TagValue::from("b")?),
+            ]);
+            assert!(expr.matches(&tags));
+        }
+        {
+            // Shouldn't match
+            let tags = Tags::from([
+                Tag::from(None, TagValue::from("c")?),
+                Tag::from(None, TagValue::from("b")?),
+                Tag::from(None, TagValue::from("d")?),
+            ]);
+            assert!(!expr.matches(&tags));
+        }
+        {
+            // Should match
+            let tags = Tags::from([
+                Tag::from(Some(TagName::from("x")?), TagValue::from("a")?),
+                Tag::from(None, TagValue::from("b")?),
+            ]);
+            assert!(expr.matches(&tags));
+        }
+        {
+            // Shouldn't match
+            let tags = Tags::from([
+                Tag::from(Some(TagName::from("x")?), TagValue::from("a")?),
+                Tag::from(None, TagValue::from("b")?),
+                Tag::from(None, TagValue::from("d")?),
+            ]);
+            assert!(!expr.matches(&tags));
+        }
+
+        Ok(())
     }
 }
